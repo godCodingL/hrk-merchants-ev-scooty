@@ -158,6 +158,38 @@
     return part;
   }
 
+  function updatePart(db, partId, payload) {
+    const part = db.parts.find((p) => p.id === partId);
+    if (!part) throw new Error('Part nahi mila.');
+
+    if (payload.name !== undefined) {
+      const nextName = String(payload.name || '').trim();
+      if (!nextName) throw new Error('Part ka naam khali nahi ho sakta.');
+      const clash = db.parts.find(
+        (p) => p.id !== partId && p.name.toLowerCase() === nextName.toLowerCase()
+      );
+      if (clash) throw new Error(`"${clash.name}" pehle se list me hai.`);
+      part.name = nextName;
+    }
+    if (payload.stock !== undefined) {
+      part.stock = toNonNegativeInt(payload.stock, 'Stock');
+    }
+    if (payload.used !== undefined) {
+      part.used = toNonNegativeInt(payload.used, 'Used quantity');
+    }
+    if (payload.price !== undefined) {
+      part.price = roundMoney(payload.price);
+    }
+    return part;
+  }
+
+  function deletePart(db, partId) {
+    const idx = db.parts.findIndex((p) => p.id === partId);
+    if (idx === -1) throw new Error('Part nahi mila.');
+    const [removed] = db.parts.splice(idx, 1);
+    return removed;
+  }
+
   // ---- KHATA SHEET ----
   function classifyFlowInput(flowInput, isSplitValues) {
     const raw = String(flowInput || '').trim();
@@ -1050,6 +1082,8 @@
     addPart,
     increasePartStock,
     usePartDirect,
+    updatePart,
+    deletePart,
     addKhataRow,
     updateKhataRow,
     addPartToRow,

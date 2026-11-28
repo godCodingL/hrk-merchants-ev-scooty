@@ -22,6 +22,7 @@
     activeTab: 'khata',
     stagedParts: [],
     editingRowId: null,
+    editingPartId: null,
     partAddRowId: null
   };
 
@@ -339,27 +340,48 @@
     }
 
     tbody.innerHTML = list
-      .map(
-        (p) => `
-      <tr>
-        <td><strong>${esc(p.name)}</strong></td>
-        <td class="num"><strong style="font-size:1.08rem;">${p.stock}</strong></td>
-        <td class="num">${p.used}</td>
-        <td class="num">${rs(p.price)}</td>
-        <td>
-          <div class="inline-stock-add">
-            <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="1">+1</button>
-            <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="5">+5</button>
-            <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="10">+10</button>
-            <input type="number" min="1" step="1" placeholder="Qty" data-custom-inc-input="${esc(p.id)}" />
-            <button type="button" class="btn btn-blue btn-xs" data-custom-inc-btn="${esc(p.id)}">+ Add</button>
-          </div>
-        </td>
-        <td>
-          <button type="button" class="btn btn-danger-sm btn-xs" data-direct-use="${esc(p.id)}">-1 Use</button>
-        </td>
-      </tr>`
-      )
+      .map((p) => {
+        if (state.editingPartId === p.id) {
+          return `
+          <tr>
+            <td><input type="text" data-edit-part-name="${esc(p.id)}" value="${esc(p.name)}" style="height:32px;" /></td>
+            <td><input type="number" min="0" step="1" data-edit-part-stock="${esc(p.id)}" value="${p.stock}" style="height:32px;width:90px;" /></td>
+            <td><input type="number" min="0" step="1" data-edit-part-used="${esc(p.id)}" value="${p.used}" style="height:32px;width:90px;" /></td>
+            <td><input type="number" min="0" step="1" data-edit-part-price="${esc(p.id)}" value="${p.price}" style="height:32px;width:95px;" /></td>
+            <td class="muted small">Edit karke Save dabao</td>
+            <td>
+              <div class="inline-stock-add">
+                <button type="button" class="btn btn-green btn-xs" data-save-part="${esc(p.id)}">Save</button>
+                <button type="button" class="btn btn-gray btn-xs" data-cancel-part-edit="1">Cancel</button>
+              </div>
+            </td>
+          </tr>`;
+        }
+
+        return `
+        <tr>
+          <td><strong>${esc(p.name)}</strong></td>
+          <td class="num"><strong style="font-size:1.08rem;">${p.stock}</strong></td>
+          <td class="num">${p.used}</td>
+          <td class="num">${rs(p.price)}</td>
+          <td>
+            <div class="inline-stock-add">
+              <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="1">+1</button>
+              <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="5">+5</button>
+              <button type="button" class="btn btn-gray btn-xs" data-inc-part="${esc(p.id)}" data-inc-val="10">+10</button>
+              <input type="number" min="1" step="1" placeholder="Qty" data-custom-inc-input="${esc(p.id)}" />
+              <button type="button" class="btn btn-blue btn-xs" data-custom-inc-btn="${esc(p.id)}">+ Add</button>
+            </div>
+          </td>
+          <td>
+            <div class="inline-stock-add">
+              <button type="button" class="btn btn-gray btn-xs" data-direct-use="${esc(p.id)}">-1 Use</button>
+              <button type="button" class="btn btn-gray btn-xs" data-start-part-edit="${esc(p.id)}">Edit</button>
+              <button type="button" class="btn btn-danger-sm btn-xs" data-del-part="${esc(p.id)}">Del</button>
+            </div>
+          </td>
+        </tr>`;
+      })
       .join('');
   }
 
@@ -953,6 +975,55 @@
           saveDb();
           renderAll();
           toast(`1x ${part.name} minus hua (${part.stock} bache)`);
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      const startPartEditId = e.target.dataset.startPartEdit;
+      if (startPartEditId) {
+        state.editingPartId = startPartEditId;
+        renderPartsSection();
+        return;
+      }
+
+      if (e.target.dataset.cancelPartEdit) {
+        state.editingPartId = null;
+        renderPartsSection();
+        return;
+      }
+
+      const savePartId = e.target.dataset.savePart;
+      if (savePartId) {
+        const sel = (attr) => document.querySelector(`[${attr}="${CSS.escape(savePartId)}"]`);
+        try {
+          const updated = K.updatePart(state.db, savePartId, {
+            name: sel('data-edit-part-name').value.trim(),
+            stock: parseInt(sel('data-edit-part-stock').value, 10),
+            used: parseInt(sel('data-edit-part-used').value, 10),
+            price: Number(sel('data-edit-part-price').value) || 0
+          });
+          state.editingPartId = null;
+          saveDb();
+          renderAll();
+          toast(`"${updated.name}" update ho gaya (${updated.stock} bache)!`);
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      const delPartId = e.target.dataset.delPart;
+      if (delPartId) {
+        const part = state.db.parts.find((p) => p.id === delPartId);
+        if (!part) return;
+        if (!window.confirm(`"${part.name}" ko Repair Samaan stock list se delete karein?`)) return;
+        try {
+          K.deletePart(state.db, delPartId);
+          saveDb();
+          renderAll();
+          toast(`"${part.name}" stock list se delete ho gaya.`);
         } catch (err) {
           toast(err.message);
         }

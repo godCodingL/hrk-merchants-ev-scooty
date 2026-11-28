@@ -41,6 +41,19 @@ test('Custom purpose, Cash+Paytm split payment, stock minus & CSV/HTML export', 
   K.increasePartStock(db, charger.id, 15);
   assert.equal(charger.stock, 25);
 
+  // Edit pre-added or newly added part (fix mistaken stock/name/price) & delete part
+  K.updatePart(db, charger.id, { name: 'Fast EV Charger', stock: 12, used: 1, price: 1650 });
+  assert.equal(charger.name, 'Fast EV Charger');
+  assert.equal(charger.stock, 12);
+  assert.equal(charger.used, 1);
+  assert.equal(charger.price, 1650);
+
+  // Delete a pre-added part (Clutch) and the added part
+  K.deletePart(db, 'part-clutch');
+  assert.equal(findPart('part-clutch'), undefined);
+  K.deletePart(db, charger.id);
+  assert.equal(findPart(charger.id), undefined);
+
   // A came for Seat Repair: ₹200 Cash + ₹600 Paytm (split_in) + 1 Seat used (40 -> 39)
   const aRow = K.addKhataRow(
     db,
