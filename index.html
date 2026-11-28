@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HRK Merchants EV Scooty — Khata, Stock &amp; Attendance</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen" class="login-screen hidden">
+    <div class="login-card">
+      <div class="brand-row">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1>HRK Merchants EV Scooty</h1>
+          <p class="muted">Simple Khata, Parts Stock &amp; Attendance</p>
+        </div>
+      </div>
+
+      <div id="login-error" class="error-box hidden"></div>
+
+      <form id="login-form" autocomplete="off">
+        <div class="field">
+          <label for="login-id">Login ID</label>
+          <input id="login-id" type="text" placeholder="Apna Login ID likho" required autofocus />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="pw-box">
+            <input id="login-password" type="password" placeholder="Apna Password likho" required />
+            <button type="button" id="toggle-pw" class="pw-toggle" title="Show/Hide">👁</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-blue btn-full">Login Karo</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN SIMPLE APP -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar no-print">
+      <div class="top-left">
+        <div class="brand-icon sm">⚡</div>
+        <div>
+          <div class="top-title">HRK Merchants EV Scooty</div>
+          <div class="top-sub">7-Day Khata &bull; 1-Month Attendance</div>
+        </div>
+      </div>
+
+      <div class="tab-switch">
+        <button class="tab-btn active" data-tab="khata">📒 Khata Sheet (Hisaab)</button>
+        <button class="tab-btn" data-tab="parts">🔧 Repair Samaan (Stock)</button>
+        <button class="tab-btn" data-tab="attendance">🗓️ Staff Attendance (1 Mahina)</button>
+      </div>
+
+      <div class="top-actions">
+        <button id="dl-html-btn" class="btn btn-green btn-sm">⬇ Download Khata</button>
+        <button id="dl-csv-btn" class="btn btn-gray btn-sm">⬇ Excel (CSV)</button>
+        <button id="print-btn" class="btn btn-gray btn-sm">🖨 Print</button>
+        <button id="logout-btn" class="btn btn-red-outline btn-sm">🔒 Lock</button>
+      </div>
+    </header>
+
+    <div id="toast" class="toast hidden no-print"></div>
+
+    <main class="container">
+      <!-- SECTION 1: KHATA SHEET -->
+      <section id="section-khata">
+        <div class="seven-day-bar no-print" id="seven-day-bar"></div>
+
+        <div class="summary-grid">
+          <div class="sum-card green">
+            <span>Cash Aaya (+)</span>
+            <strong id="sum-cash-in">₹0</strong>
+          </div>
+          <div class="sum-card red">
+            <span>Cash Diya / Kharch (-)</span>
+            <strong id="sum-cash-out">₹0</strong>
+          </div>
+          <div class="sum-card dark">
+            <span>Galle me Net Cash</span>
+            <strong id="sum-net-cash">₹0</strong>
+          </div>
+          <div class="sum-card blue">
+            <span>Paytm Total (+)</span>
+            <strong id="sum-paytm">₹0</strong>
+          </div>
+          <div class="sum-card orange">
+            <span>Udhar / Baaki</span>
+            <strong id="sum-udhar">₹0</strong>
+          </div>
+        </div>
+
+        <div class="live-stock-strip no-print">
+          <span class="strip-label">📦 Bacha Hua Stock:</span>
+          <div id="live-stock-pills" class="stock-pills-wrap"></div>
+        </div>
+
+        <!-- Organized 2-Row Entry Form -->
+        <div class="sheet-card entry-card no-print">
+          <div class="sheet-title-row">
+            <div>
+              <h3>➕ Nayi Entry Likho <span class="day-chip" id="selected-day-label">Aaj</span></h3>
+            </div>
+            <span class="muted small">Option chuno ya har box me khud haath se likho</span>
+          </div>
+
+          <form id="khata-add-form" class="entry-form-grid">
+            <div class="field span-4">
+              <label for="in-name">1. Naam (Kisne Diya / Liya) *</label>
+              <input id="in-name" type="text" placeholder="e.g. A, B, C, Rahul" required />
+            </div>
+
+            <div class="field span-4">
+              <label for="in-purpose">2. Kaam / Purpose *</label>
+              <input id="in-purpose" type="text" list="purpose-list" placeholder="Chuno ya khud likho..." required />
+              <datalist id="purpose-list">
+                <option value="Brake Repair"></option>
+                <option value="Tire / Wheel Change"></option>
+                <option value="Seat / Body Repair"></option>
+                <option value="Clutch / Bearing Repair"></option>
+                <option value="General Repair"></option>
+                <option value="Dues Jama (Udhar Wapas)"></option>
+                <option value="Cash Liya (Kharch / Advance)"></option>
+                <option value="Breakfast / Chai Paani"></option>
+              </datalist>
+            </div>
+
+            <div class="field span-4">
+              <label for="in-note">3. Time &amp; Staff / Note (optional)</label>
+              <div class="split-inputs">
+                <input id="in-time" type="text" placeholder="Time (e.g. 10:30 AM)" />
+                <input id="in-note" type="text" placeholder="Staff / Note" />
+              </div>
+            </div>
+
+            <div class="field span-4">
+              <label for="in-part-input">4. Part Use Kiya? (Stock se Minus)</label>
+              <div class="part-picker-row">
+                <button type="button" id="in-no-part-btn" class="btn btn-gray btn-sm" title="Koi part use nahi hua">No</button>
+                <input id="in-part-input" type="text" list="parts-datalist" placeholder="No (ya part chuno/likho)..." />
+                <datalist id="parts-datalist"></datalist>
+                <input id="in-part-qty" type="number" min="1" step="1" value="1" title="Kitne piece" />
+                <button type="button" id="in-add-part-tag" class="btn btn-gray btn-sm" title="Aur part jodo">+Part</button>
+              </div>
+              <div id="in-selected-parts" class="selected-part-tags"></div>
+            </div>
+
+            <div class="field span-3">
+              <label for="in-flow">5. Payment Mode *</label>
+              <input id="in-flow" type="text" list="flow-list" value="Cash Aaya (+)" placeholder="Cash / Paytm / Dono / GPay..." required />
+              <datalist id="flow-list">
+                <option value="Cash Aaya (+)"></option>
+                <option value="Paytm Aaya (+)"></option>
+                <option value="Cash + Paytm Dono (+)"></option>
+                <option value="Cash Diya / Liya (-)"></option>
+                <option value="Udhar / Baaki"></option>
+              </datalist>
+            </div>
+
+            <div class="field span-3" id="single-amount-box">
+              <label for="in-amount">6. Rupaye (₹) *</label>
+              <input id="in-amount" type="number" min="1" step="1" placeholder="Amount likho (e.g. 500)" required />
+            </div>
+
+            <div class="field span-3 hidden" id="split-amount-box">
+              <label>6. Cash (₹) &amp; Paytm (₹) *</label>
+              <div class="split-inputs">
+                <input id="in-split-cash" type="number" min="0" step="1" placeholder="Cash ₹" />
+                <input id="in-split-paytm" type="number" min="0" step="1" placeholder="Paytm ₹" />
+              </div>
+            </div>
+
+            <div class="field span-2 submit-col">
+              <label>&nbsp;</label>
+              <button type="submit" class="btn btn-blue btn-full">+ Add Karo</button>
+            </div>
+          </form>
+          <div id="khata-form-error" class="error-box hidden"></div>
+        </div>
+
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3 id="khata-table-heading">📒 Aaj ka Khata Sheet</h3>
+            <div class="filter-row no-print">
+              <input id="khata-search" type="text" placeholder="Search naam, kaam, part..." />
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="excel-table khata-register-table">
+              <thead>
+                <tr>
+                  <th style="width:92px;">No &amp; Time</th>
+                  <th style="width:140px;">Naam</th>
+                  <th>Kaam / Purpose</th>
+                  <th>Parts Use Hua</th>
+                  <th style="width:170px;">Payment Mode</th>
+                  <th class="num" style="width:105px;">Total (₹)</th>
+                  <th>Staff / Note</th>
+                  <th class="no-print" style="width:165px;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="khata-table-body"></tbody>
+              <tfoot id="khata-table-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: REPAIR SAMAAN / PARTS STOCK -->
+      <section id="section-parts" class="hidden">
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3>➕ Naya Repair Part / Samaan Add Karo</h3>
+            <span class="muted small">Jitne chahe parts add karo aur quantity badhao</span>
+          </div>
+
+          <form id="add-part-form" class="parts-add-grid">
+            <div class="field">
+              <label for="new-part-name">Part / Samaan ka Naam *</label>
+              <input id="new-part-name" type="text" placeholder="e.g. Brake, Wheel, Seat, Clutch, Bearing" required />
+            </div>
+            <div class="field">
+              <label for="new-part-qty">Kitna Stock Aaya (Qty) *</label>
+              <input id="new-part-qty" type="number" min="0" step="1" value="10" required />
+            </div>
+            <div class="field">
+              <label for="new-part-price">1 Piece ka Rate (₹)</label>
+              <input id="new-part-price" type="number" min="0" step="1" value="0" />
+            </div>
+            <div class="field submit-col">
+              <label>&nbsp;</label>
+              <button type="submit" class="btn btn-blue">+ Naya Part Add Karo</button>
+            </div>
+          </form>
+          <div id="part-form-error" class="error-box hidden"></div>
+        </div>
+
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3>📦 Repair Samaan Stock Sheet</h3>
+            <input id="parts-search" type="text" placeholder="Part search karo..." style="max-width:240px;" />
+          </div>
+
+          <div class="table-wrap">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Part / Samaan ka Naam</th>
+                  <th class="num">Stock Bacha Hai (Left)</th>
+                  <th class="num">Kitna Use Hua (Used)</th>
+                  <th class="num">Rate (₹)</th>
+                  <th>Stock Badhao (+ Qty)</th>
+                  <th>Direct Use (-1)</th>
+                </tr>
+              </thead>
+              <tbody id="parts-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: SIMPLE STAFF ATTENDANCE & SALARY CALCULATOR -->
+      <section id="section-attendance" class="hidden">
+        <!-- 1. SIMPLE DAILY ATTENDANCE TABLE -->
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3>🗓️ Staff Attendance (9-Hour Shift • 1 Month Store)</h3>
+            <div class="inline-stock-add no-print">
+              <label for="att-date-select" style="margin:0;">Date:</label>
+              <select id="att-date-select" style="width:auto;min-width:190px;height:34px;"></select>
+              <button type="button" id="dl-att-csv-btn" class="btn btn-green btn-sm">⬇ Download CSV</button>
+            </div>
+          </div>
+
+          <form id="add-staff-form" class="simple-staff-bar no-print">
+            <input id="new-staff-name" type="text" placeholder="Naya staff naam likho (e.g. Raju, Mohan)" required />
+            <button type="submit" class="btn btn-blue btn-sm">+ Staff Add Karo</button>
+          </form>
+          <div id="staff-form-error" class="error-box hidden"></div>
+
+          <div class="table-wrap">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Staff Naam</th>
+                  <th style="width:155px;">Aane ka Time (In)</th>
+                  <th style="width:155px;">Jaane ka Time (Out)</th>
+                  <th style="width:165px;">Kitne Ghante (9h Shift)</th>
+                  <th style="width:220px;" class="no-print">Mark Karo</th>
+                </tr>
+              </thead>
+              <tbody id="att-daily-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 2. SIMPLE SALARY CALCULATOR -->
+        <div class="sheet-card entry-card">
+          <div class="sheet-title-row">
+            <h3>💰 Salary Hisaab (9-Hour Rule)</h3>
+            <span class="muted small">Staff chuno, kitne din aur monthly salary daalo — turant hisaab milega</span>
+          </div>
+
+          <div class="simple-sal-grid">
+            <div class="field">
+              <label for="sal-staff-select">1. Staff Chuno</label>
+              <select id="sal-staff-select"></select>
+            </div>
+            <div class="field">
+              <label for="sal-days-input">2. Kitne Din ka Hisaab? (1–30)</label>
+              <input id="sal-days-input" type="number" min="1" max="30" step="1" value="9" />
+            </div>
+            <div class="field">
+              <label for="sal-monthly-input">3. Monthly Salary (₹)</label>
+              <input id="sal-monthly-input" type="number" min="0" step="100" placeholder="e.g. 9000" />
+            </div>
+            <div class="field">
+              <label for="sal-till-date">4. Kis Date Tak?</label>
+              <input id="sal-till-date" type="date" />
+            </div>
+          </div>
+
+          <div id="sal-result-box" class="sal-result-strip"></div>
+
+          <div style="margin-top:14px;">
+            <div class="sheet-title-row" style="margin-bottom:8px;padding-bottom:6px;">
+              <strong id="sal-history-title" style="font-size:0.9rem;">Staff ki Pichle Dinon ki Attendance</strong>
+              <button type="button" id="dl-selected-slip-btn" class="btn btn-gray btn-xs no-print">⬇ Salary Slip Download</button>
+            </div>
+            <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+              <table class="excel-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>In Time</th>
+                    <th>Out Time</th>
+                    <th>Kaam (Hours)</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="sal-history-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="khata-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

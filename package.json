@@ -1,0 +1,8 @@
+{
+  "name": "hrk-merchants-ev-scooty",
+  "version": "1.0.0",
+  "description": "Serverless 7-Day Khata Book, Repair Tally & Spare Parts Inventory for HRK Merchants EV Scooty",
+  "scripts": {
+    "test": "node --test tests/khata.test.js"
+  }
+}
