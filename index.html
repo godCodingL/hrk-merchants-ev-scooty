@@ -285,16 +285,18 @@
           </div>
         </div>
 
-        <!-- Quick Daily Roster Marking -->
+        <!-- Quick Daily Roster Marking (Live Running Clock Only) -->
         <div class="sheet-card entry-card">
           <div class="sheet-title-row">
             <div>
               <h3>🗓️ Aaj ki Haziri Lagao <span class="day-chip" id="att-selected-chip">Aaj</span></h3>
+              <span class="muted small">Sirf abhi ke running time par hi Check In aur Exit mark hoga (pichla time nahi dal sakta)</span>
             </div>
             <div class="inline-stock-add no-print">
-              <label for="att-date-select" style="margin:0;">Date Chuno:</label>
-              <select id="att-date-select" style="width:auto;min-width:190px;height:34px;"></select>
-              <button type="button" id="dl-att-csv-btn" class="btn btn-green btn-sm">⬇ Download Register (CSV)</button>
+              <span class="live-clock-pill" id="live-clock-pill">🕒 --:--:--</span>
+              <label for="att-date-select" style="margin:0;">Date:</label>
+              <select id="att-date-select" style="width:auto;min-width:175px;height:34px;"></select>
+              <button type="button" id="dl-att-csv-btn" class="btn btn-green btn-sm">⬇ Download CSV</button>
             </div>
           </div>
 
@@ -309,10 +311,11 @@
               <thead>
                 <tr>
                   <th>Staff Naam</th>
-                  <th style="width:155px;">In Time (Aane ka)</th>
-                  <th style="width:155px;">Exit Time (Jaane ka)</th>
-                  <th style="width:195px;">Shift Progress (9h Rule)</th>
-                  <th style="width:225px;" class="no-print">Haziri Mark Karo</th>
+                  <th style="width:130px;">In Time (Locked)</th>
+                  <th style="width:130px;">Exit Time (Locked)</th>
+                  <th style="width:190px;">Shift Progress (9h Rule)</th>
+                  <th style="width:240px;" class="no-print">Haziri (Live Time)</th>
+                  <th style="width:155px;" class="no-print">Staff Manage</th>
                 </tr>
               </thead>
               <tbody id="att-daily-body"></tbody>

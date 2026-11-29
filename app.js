@@ -23,6 +23,7 @@
     stagedParts: [],
     editingRowId: null,
     editingPartId: null,
+    editingStaffId: null,
     partAddRowId: null
   };
 
@@ -590,17 +591,18 @@
     document.getElementById('att-kpi-absent').textContent = String(absentCount);
 
     const tbody = document.getElementById('att-daily-body');
+    const isToday = state.attDate === today;
+
     if (!summary.rows.length) {
       tbody.innerHTML =
-        '<tr><td colspan="5" class="empty-cell">Koi staff nahi hai. Upar "+ Staff Add Karo" se naam daalo.</td></tr>';
+        '<tr><td colspan="6" class="empty-cell">Koi staff nahi hai. Upar "+ Staff Add Karo" se naam daalo.</td></tr>';
     } else {
       tbody.innerHTML = summary.rows
         .map((r) => {
           const rec = r.byDay[state.attDate];
           const isP = rec && rec.status === 'P';
           const isA = rec && rec.status === 'A';
-          const inVal = isP && rec.inTime ? rec.inTime : '09:00';
-          const outVal = isP && rec.outTime ? rec.outTime : '';
+          const isRenaming = state.editingStaffId === r.staff.id;
 
           let hrsHtml = '<span class="muted small">Mark nahi hua</span>';
           if (isA) {
@@ -618,27 +620,68 @@
             }
           }
 
+          const inBadge =
+            isP && rec.inDisplay
+              ? `<span class="time-lock-badge">🔒 ${esc(rec.inDisplay)}</span>`
+              : '<span class="muted">—</span>';
+          const outBadge =
+            isP && rec.outDisplay
+              ? `<span class="time-lock-badge">🔒 ${esc(rec.outDisplay)}</span>`
+              : '<span class="muted">—</span>';
+
+          let actionCellHtml = '';
+          if (!isToday) {
+            actionCellHtml =
+              isP || isA
+                ? '<span class="muted small">🔒 Locked (Past Date)</span>'
+                : `<div class="inline-stock-add">
+                     <button type="button" class="att-mark-btn" data-mark-absent="${esc(r.staff.id)}">❌ Absent</button>
+                     <button type="button" class="btn btn-gray btn-xs" data-go-today="1">Aaj par Jao</button>
+                   </div>`;
+          } else if (isP && !rec.outTime) {
+            actionCellHtml = `
+              <div class="inline-stock-add">
+                <button type="button" class="btn btn-blue btn-sm" data-punch-out="${esc(r.staff.id)}">🚪 Exit (Abhi)</button>
+                <button type="button" class="att-mark-btn" data-mark-absent="${esc(r.staff.id)}">❌ Absent</button>
+              </div>`;
+          } else if (isP && rec.outTime) {
+            actionCellHtml = '<span class="badge b-cash-in">✅ Shift Done (Locked)</span>';
+          } else {
+            actionCellHtml = `
+              <div class="inline-stock-add">
+                <button type="button" class="btn btn-green btn-sm" data-punch-in="${esc(r.staff.id)}">🟢 Check In (Abhi)</button>
+                <button type="button" class="att-mark-btn ${isA ? 'active-A' : ''}" data-mark-absent="${esc(r.staff.id)}">❌ Absent</button>
+              </div>`;
+          }
+
+          const staffNameCell = isRenaming
+            ? `<div class="inline-stock-add">
+                 <input type="text" data-rename-staff-input="${esc(r.staff.id)}" value="${esc(r.staff.name)}" style="height:32px;width:150px;" />
+                 <button type="button" class="btn btn-green btn-xs" data-save-staff-name="${esc(r.staff.id)}">Save</button>
+                 <button type="button" class="btn btn-gray btn-xs" data-cancel-staff-name="1">Cancel</button>
+               </div>`
+            : `<div class="staff-name-cell">
+                 <div class="staff-avatar">${esc(getStaffInitials(r.staff.name))}</div>
+                 <div>
+                   <strong>${esc(r.staff.name)}</strong>
+                   <div class="muted small">${r.present}P &bull; ${r.absent}A &bull; ${r.totalHours}h (30d)</div>
+                 </div>
+               </div>`;
+
+          const manageCell = `
+            <div class="inline-stock-add">
+              <button type="button" class="btn btn-gray btn-xs" data-start-rename-staff="${esc(r.staff.id)}">✏️ Rename</button>
+              <button type="button" class="btn btn-danger-sm btn-xs" data-del-staff="${esc(r.staff.id)}">🗑 Remove</button>
+            </div>`;
+
           return `
           <tr>
-            <td>
-              <div class="staff-name-cell">
-                <div class="staff-avatar">${esc(getStaffInitials(r.staff.name))}</div>
-                <div>
-                  <strong>${esc(r.staff.name)}</strong>
-                  <div class="muted small">${r.present}P &bull; ${r.absent}A &bull; ${r.totalHours}h (30d)</div>
-                </div>
-              </div>
-            </td>
-            <td><input type="time" value="${esc(inVal)}" data-att-in="${esc(r.staff.id)}" style="height:34px;" /></td>
-            <td><input type="time" value="${esc(outVal)}" data-att-out="${esc(r.staff.id)}" style="height:34px;" /></td>
+            <td>${staffNameCell}</td>
+            <td>${inBadge}</td>
+            <td>${outBadge}</td>
             <td>${hrsHtml}</td>
-            <td class="no-print">
-              <div class="inline-stock-add">
-                <button type="button" class="att-mark-btn ${isP ? 'active-P' : ''}" data-mark-present="${esc(r.staff.id)}">✅ Present</button>
-                <button type="button" class="att-mark-btn ${isA ? 'active-A' : ''}" data-mark-absent="${esc(r.staff.id)}">❌ Absent</button>
-                <button type="button" class="btn btn-danger-sm btn-xs" data-del-staff="${esc(r.staff.id)}" title="Staff hatao">&times;</button>
-              </div>
-            </td>
+            <td class="no-print">${actionCellHtml}</td>
+            <td class="no-print">${manageCell}</td>
           </tr>`;
         })
         .join('');
@@ -1187,38 +1230,47 @@
         return;
       }
 
-      // Attendance: Present with In Time & optional Exit Time
-      const presentStaffId = e.target.dataset.markPresent;
-      if (presentStaffId) {
-        const inInp = document.querySelector(`[data-att-in="${CSS.escape(presentStaffId)}"]`);
-        const outInp = document.querySelector(`[data-att-out="${CSS.escape(presentStaffId)}"]`);
-        const inTime = inInp ? inInp.value : getNowTime24();
-        const outTime = outInp ? outInp.value : '';
+      // Live Check In (uses ONLY current running clock)
+      const punchInStaffId = e.target.dataset.punchIn;
+      if (punchInStaffId) {
         try {
-          const rec = K.markAttendance(
-            state.db,
-            state.attDate,
-            presentStaffId,
-            { status: 'P', inTime, outTime },
-            K.getLocalDateString()
-          );
+          const rec = K.punchAttendanceNow(state.db, punchInStaffId, 'in', new Date());
           saveDb();
           renderAttendanceSection();
-          toast(
-            typeof rec.workedHours === 'number'
-              ? `Saved: ${rec.inDisplay} – ${rec.outDisplay} (${rec.workedHours}h)`
-              : `In Time saved (${rec.inDisplay})`
-          );
+          toast(`Check In lock hua: ${rec.inDisplay}`);
         } catch (err) {
           toast(err.message);
         }
         return;
       }
 
-      // Attendance: Absent (tap again to clear)
+      // Live Exit (uses ONLY current running clock)
+      const punchOutStaffId = e.target.dataset.punchOut;
+      if (punchOutStaffId) {
+        try {
+          const rec = K.punchAttendanceNow(state.db, punchOutStaffId, 'out', new Date());
+          saveDb();
+          renderAttendanceSection();
+          toast(`Exit lock hua: ${rec.outDisplay} (${rec.workedHours}h kaam)`);
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      if (e.target.dataset.goToday) {
+        state.attDate = K.getLocalDateString();
+        renderAttendanceSection();
+        return;
+      }
+
+      // Attendance: Absent
       const absentStaffId = e.target.dataset.markAbsent;
       if (absentStaffId) {
         const curr = state.db.attendance[state.attDate] && state.db.attendance[state.attDate][absentStaffId];
+        if (curr && curr.status === 'P' && !window.confirm('Yeh staff Check In ho chuka hai. Kya isko Absent mark karein?')) {
+          return;
+        }
         const nextStatus = curr && curr.status === 'A' ? '' : 'A';
         try {
           K.markAttendance(
@@ -1249,22 +1301,73 @@
       if (pickAttDate) {
         state.attDate = pickAttDate;
         renderAttendanceSection();
-        toast(`${pickAttDate} select hua — upar In/Out Time ya Absent mark karo.`);
+        toast(`${pickAttDate} select hua.`);
         return;
       }
 
+      // Rename staff inline
+      const startRenameId = e.target.dataset.startRenameStaff;
+      if (startRenameId) {
+        state.editingStaffId = startRenameId;
+        renderAttendanceSection();
+        return;
+      }
+
+      if (e.target.dataset.cancelStaffName) {
+        state.editingStaffId = null;
+        renderAttendanceSection();
+        return;
+      }
+
+      const saveRenameId = e.target.dataset.saveStaffName;
+      if (saveRenameId) {
+        const inp = document.querySelector(`[data-rename-staff-input="${CSS.escape(saveRenameId)}"]`);
+        try {
+          const updated = K.renameStaff(state.db, saveRenameId, inp ? inp.value : '');
+          state.editingStaffId = null;
+          saveDb();
+          renderAll();
+          toast(`Staff naam "${updated.name}" update ho gaya!`);
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      // Remove / Suspend staff from attendance list
       const delStaffId = e.target.dataset.delStaff;
       if (delStaffId) {
+        const member = (state.db.staff || []).find((s) => s.id === delStaffId);
+        if (!member) return;
+        if (!window.confirm(`Kya aap "${member.name}" ko Attendance list se hatana (remove/suspend) chahte hain?`)) {
+          return;
+        }
         K.removeStaff(state.db, delStaffId);
         saveDb();
-        renderAttendanceSection();
-        toast('Staff hata diya gaya.');
+        renderAll();
+        toast(`"${member.name}" attendance list se hata diya gaya.`);
       }
     });
   }
 
+  function startLiveClock() {
+    const updateClock = () => {
+      const el = document.getElementById('live-clock-pill');
+      if (!el) return;
+      el.textContent = `🕒 ${new Date().toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      })}`;
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
+  }
+
   function init() {
     bindEvents();
+    startLiveClock();
     syncPaymentInputsUI();
     syncNoPartBtn();
     if (sessionStorage.getItem(SESSION_KEY) === AUTH_CONFIG.loginId) {

@@ -275,3 +275,36 @@ test('1-Month Staff Attendance (In/Out 9-hr calculation), Auto Salary Deduction 
   assert.ok(csv.includes('09:30 AM-06:00 PM (8.5h)'));
   assert.ok(csv.includes('Absent'));
 });
+
+test('Anti-cheat live punchAttendanceNow, renameStaff & removeStaff', () => {
+  const db = K.createDefaultDb();
+  const rajuId = db.staff[0].id;
+
+  // Rename staff
+  K.renameStaff(db, rajuId, 'Raju Kumar');
+  assert.equal(db.staff[0].name, 'Raju Kumar');
+  assert.throws(() => K.renameStaff(db, rajuId, 'Suresh'), /pehle se list me hai/);
+
+  // Live Check In at 10:30 AM
+  const tIn = new Date(2026, 10, 29, 10, 30, 0);
+  const punchIn = K.punchAttendanceNow(db, rajuId, 'in', tIn);
+  assert.equal(punchIn.inDisplay, '10:30 AM');
+  assert.equal(punchIn.workedHours, null);
+
+  // Attempting to overwrite In Time throws error
+  assert.throws(
+    () => K.punchAttendanceNow(db, rajuId, 'in', new Date(2026, 10, 29, 9, 0, 0)),
+    /lock hai/
+  );
+
+  // Live Exit at 06:00 PM => 7.5 hrs
+  const tOut = new Date(2026, 10, 29, 18, 0, 0);
+  const punchOut = K.punchAttendanceNow(db, rajuId, 'out', tOut);
+  assert.equal(punchOut.outDisplay, '06:00 PM');
+  assert.equal(punchOut.workedHours, 7.5);
+
+  // Remove suspended staff
+  K.removeStaff(db, rajuId);
+  assert.equal(db.staff.find((s) => s.id === rajuId), undefined);
+  assert.equal(db.attendance['2026-11-29'][rajuId], undefined);
+});

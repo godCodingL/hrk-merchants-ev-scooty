@@ -532,6 +532,19 @@
     return member;
   }
 
+  function renameStaff(db, staffId, newNameInput) {
+    const member = (db.staff || []).find((s) => s.id === staffId);
+    if (!member) throw new Error('Staff nahi mila.');
+    const nextName = String(newNameInput || '').trim();
+    if (!nextName) throw new Error('Staff ka naam khali nahi ho sakta.');
+    const clash = db.staff.find(
+      (s) => s.id !== staffId && s.name.toLowerCase() === nextName.toLowerCase()
+    );
+    if (clash) throw new Error(`"${clash.name}" pehle se list me hai.`);
+    member.name = nextName;
+    return member;
+  }
+
   function removeStaff(db, staffId) {
     db.staff = (db.staff || []).filter((s) => s.id !== staffId);
     if (db.attendance) {
@@ -650,6 +663,64 @@
       db.attendance[dateStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0 };
     }
     return db.attendance[dateStr][staffId];
+  }
+
+  // Anti-cheat live punch: uses ONLY the current running time (never allows backdating or editing time)
+  function punchAttendanceNow(db, staffId, action, nowObj) {
+    const now = nowObj || new Date();
+    const todayStr = getLocalDateString(now);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const nowTime24 = formatMinutes24h(nowMins);
+    const nowTime12 = formatMinutes12h(nowMins);
+
+    db.attendance = db.attendance || {};
+    db.attendance[todayStr] = db.attendance[todayStr] || {};
+    const existing = normalizeAttRecord(db.attendance[todayStr][staffId]);
+
+    if (action === 'in') {
+      if (existing && existing.status === 'P' && existing.inTime) {
+        throw new Error(`In Time pehle se ${existing.inDisplay} par lock hai — pichla time nahi badal sakte.`);
+      }
+      db.attendance[todayStr][staffId] = {
+        status: 'P',
+        inTime: nowTime24,
+        outTime: '',
+        inDisplay: nowTime12,
+        outDisplay: '',
+        workedHours: null
+      };
+      return db.attendance[todayStr][staffId];
+    }
+
+    if (action === 'out') {
+      if (!existing || existing.status !== 'P' || !existing.inTime) {
+        throw new Error('Pehle Check In (Abhi) karna zaroori hai.');
+      }
+      if (existing.outTime) {
+        throw new Error(`Exit Time pehle se ${existing.outDisplay} par lock hai.`);
+      }
+      const inMins = parseTimeToMinutes(existing.inTime);
+      let workedHours = 0;
+      if (inMins !== null && nowMins > inMins) {
+        workedHours = Math.round(((nowMins - inMins) / 60) * 100) / 100;
+      }
+      db.attendance[todayStr][staffId] = {
+        status: 'P',
+        inTime: existing.inTime,
+        outTime: nowTime24,
+        inDisplay: existing.inDisplay,
+        outDisplay: nowTime12,
+        workedHours
+      };
+      return db.attendance[todayStr][staffId];
+    }
+
+    if (action === 'absent') {
+      db.attendance[todayStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0 };
+      return db.attendance[todayStr][staffId];
+    }
+
+    throw new Error('Galat attendance action.');
   }
 
   function normalizeAttRecord(raw) {
@@ -1092,9 +1163,11 @@
     flowLabel,
     STANDARD_SHIFT_HOURS,
     addStaff,
+    renameStaff,
     removeStaff,
     computeWorkedHours,
     markAttendance,
+    punchAttendanceNow,
     getMonthlyAttendanceSummary,
     calculateSalaryForPeriod,
     buildSalarySlipHtml,
