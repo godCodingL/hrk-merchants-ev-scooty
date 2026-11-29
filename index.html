@@ -49,9 +49,10 @@
       </div>
 
       <div class="tab-switch">
-        <button class="tab-btn active" data-tab="khata">📒 Khata Sheet (Hisaab)</button>
-        <button class="tab-btn" data-tab="parts">🔧 Repair Samaan (Stock)</button>
-        <button class="tab-btn" data-tab="attendance">🗓️ Staff Attendance (1 Mahina)</button>
+        <button class="tab-btn active" data-tab="khata">📒 Khata Sheet</button>
+        <button class="tab-btn" data-tab="parts">🔧 Repair Samaan</button>
+        <button class="tab-btn" data-tab="attendance">🗓️ Staff Attendance</button>
+        <button class="tab-btn" data-tab="salary">💰 Salary Hisaab</button>
       </div>
 
       <div class="top-actions">
@@ -262,16 +263,38 @@
         </div>
       </section>
 
-      <!-- SECTION 3: SIMPLE STAFF ATTENDANCE & SALARY CALCULATOR -->
+      <!-- SECTION 3: VISUAL STAFF ATTENDANCE SHEET (1 MONTH STORE) -->
       <section id="section-attendance" class="hidden">
-        <!-- 1. SIMPLE DAILY ATTENDANCE TABLE -->
-        <div class="sheet-card">
+        <!-- Daily Summary Strip -->
+        <div class="att-kpi-grid">
+          <div class="sum-card dark">
+            <span>Total Staff</span>
+            <strong id="att-kpi-total">0</strong>
+          </div>
+          <div class="sum-card green">
+            <span>Present (<span id="att-kpi-date-label">Aaj</span>)</span>
+            <strong id="att-kpi-present">0</strong>
+          </div>
+          <div class="sum-card orange">
+            <span>Late / &lt;9h Shift</span>
+            <strong id="att-kpi-short">0</strong>
+          </div>
+          <div class="sum-card red">
+            <span>Absent</span>
+            <strong id="att-kpi-absent">0</strong>
+          </div>
+        </div>
+
+        <!-- Quick Daily Roster Marking -->
+        <div class="sheet-card entry-card">
           <div class="sheet-title-row">
-            <h3>🗓️ Staff Attendance (9-Hour Shift • 1 Month Store)</h3>
+            <div>
+              <h3>🗓️ Aaj ki Haziri Lagao <span class="day-chip" id="att-selected-chip">Aaj</span></h3>
+            </div>
             <div class="inline-stock-add no-print">
-              <label for="att-date-select" style="margin:0;">Date:</label>
+              <label for="att-date-select" style="margin:0;">Date Chuno:</label>
               <select id="att-date-select" style="width:auto;min-width:190px;height:34px;"></select>
-              <button type="button" id="dl-att-csv-btn" class="btn btn-green btn-sm">⬇ Download CSV</button>
+              <button type="button" id="dl-att-csv-btn" class="btn btn-green btn-sm">⬇ Download Register (CSV)</button>
             </div>
           </div>
 
@@ -282,14 +305,14 @@
           <div id="staff-form-error" class="error-box hidden"></div>
 
           <div class="table-wrap">
-            <table class="excel-table">
+            <table class="excel-table att-daily-table">
               <thead>
                 <tr>
                   <th>Staff Naam</th>
-                  <th style="width:155px;">Aane ka Time (In)</th>
-                  <th style="width:155px;">Jaane ka Time (Out)</th>
-                  <th style="width:165px;">Kitne Ghante (9h Shift)</th>
-                  <th style="width:220px;" class="no-print">Mark Karo</th>
+                  <th style="width:155px;">In Time (Aane ka)</th>
+                  <th style="width:155px;">Exit Time (Jaane ka)</th>
+                  <th style="width:195px;">Shift Progress (9h Rule)</th>
+                  <th style="width:225px;" class="no-print">Haziri Mark Karo</th>
                 </tr>
               </thead>
               <tbody id="att-daily-body"></tbody>
@@ -297,11 +320,42 @@
           </div>
         </div>
 
-        <!-- 2. SIMPLE SALARY CALCULATOR -->
+        <!-- Visual 1-Month Attendance Register Grid -->
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <div>
+              <h3>📋 1-Month Attendance Register (Last 30 Days)</h3>
+              <span class="muted small">Kisi bhi date box par click karke us din ki attendance mark ya change karo</span>
+            </div>
+            <div class="att-legend">
+              <span class="leg-item"><i class="leg-dot p"></i> 9h+ Poora</span>
+              <span class="leg-item"><i class="leg-dot s"></i> &lt;9h Late/Kam</span>
+              <span class="leg-item"><i class="leg-dot i"></i> Exit Baki</span>
+              <span class="leg-item"><i class="leg-dot a"></i> Absent</span>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="excel-table att-register-grid" id="att-register-table"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: DEDICATED SALARY HISAAB PAGE -->
+      <section id="section-salary" class="hidden">
         <div class="sheet-card entry-card">
           <div class="sheet-title-row">
-            <h3>💰 Salary Hisaab (9-Hour Rule)</h3>
-            <span class="muted small">Staff chuno, kitne din aur monthly salary daalo — turant hisaab milega</span>
+            <div>
+              <h3>💰 Salary Hisaab (9-Hour Shift Calculator)</h3>
+              <span class="muted small">1 Mahina = 30 Din &bull; 1 Din = 9 Ghante &bull; Late ya Absent hone par hisaab se katoti</span>
+            </div>
+            <div class="inline-stock-add no-print">
+              <button type="button" class="btn btn-gray btn-xs" data-sal-days-preset="7">7 Din</button>
+              <button type="button" class="btn btn-blue btn-xs" data-sal-days-preset="9">9 Din</button>
+              <button type="button" class="btn btn-gray btn-xs" data-sal-days-preset="15">15 Din</button>
+              <button type="button" class="btn btn-gray btn-xs" data-sal-days-preset="30">30 Din</button>
+              <button type="button" id="dl-selected-slip-btn" class="btn btn-green btn-sm">⬇ Salary Slip Download</button>
+            </div>
           </div>
 
           <div class="simple-sal-grid">
@@ -323,27 +377,52 @@
             </div>
           </div>
 
+          <div id="sal-rate-banner" class="sal-rate-banner"></div>
           <div id="sal-result-box" class="sal-result-strip"></div>
+        </div>
 
-          <div style="margin-top:14px;">
-            <div class="sheet-title-row" style="margin-bottom:8px;padding-bottom:6px;">
-              <strong id="sal-history-title" style="font-size:0.9rem;">Staff ki Pichle Dinon ki Attendance</strong>
-              <button type="button" id="dl-selected-slip-btn" class="btn btn-gray btn-xs no-print">⬇ Salary Slip Download</button>
-            </div>
-            <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
-              <table class="excel-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>In Time</th>
-                    <th>Out Time</th>
-                    <th>Kaam (Hours)</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="sal-history-body"></tbody>
-              </table>
-            </div>
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3 id="sal-history-title">📅 Din-by-Din Attendance &amp; Hours Breakdown</h3>
+            <span class="muted small">Har din ka 9-hour progress bar</span>
+          </div>
+          <div class="table-wrap">
+            <table class="excel-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>In Time</th>
+                  <th>Out Time</th>
+                  <th>Kaam (Hours)</th>
+                  <th style="width:190px;">9-Hour Progress</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="sal-history-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sheet-card">
+          <div class="sheet-title-row">
+            <h3>👥 Sabhi Staff ka Salary Summary</h3>
+            <span class="muted small" id="sal-all-period-label">Selected period ke hisaab se</span>
+          </div>
+          <div class="table-wrap">
+            <table class="excel-table khata-register-table">
+              <thead>
+                <tr>
+                  <th>Staff Naam</th>
+                  <th class="num">Monthly Rate</th>
+                  <th>Present / Absent</th>
+                  <th class="num">Hours Worked</th>
+                  <th class="num">Full Pay</th>
+                  <th class="num">Katoti (-)</th>
+                  <th class="num">Kitna Dena Hai</th>
+                </tr>
+              </thead>
+              <tbody id="sal-all-staff-body"></tbody>
+            </table>
           </div>
         </div>
       </section>

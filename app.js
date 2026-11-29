@@ -390,16 +390,42 @@
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   }
 
+  function getStaffInitials(name) {
+    const parts = String(name || '?').trim().split(/\s+/);
+    return parts.length >= 2
+      ? (parts[0][0] + parts[1][0]).toUpperCase()
+      : String(name || '?').slice(0, 2).toUpperCase();
+  }
+
+  function renderShiftProgressHtml(workedHours) {
+    if (typeof workedHours !== 'number') return '';
+    const pct = Math.min(100, Math.round((workedHours / 9) * 100));
+    const isShort = workedHours < 9;
+    return `
+      <div class="shift-bar-wrap" title="${workedHours}h / 9h">
+        <div class="shift-bar-fill ${isShort ? 'short' : ''}" style="width:${pct}%"></div>
+      </div>`;
+  }
+
   function renderSimpleSalaryBox() {
     const today = K.getLocalDateString();
     const staffList = state.db.staff || [];
     const staffSel = document.getElementById('sal-staff-select');
 
+    document.querySelectorAll('[data-sal-days-preset]').forEach((btn) => {
+      btn.className =
+        Number(btn.dataset.salDaysPreset) === Number(state.salDays)
+          ? 'btn btn-blue btn-xs'
+          : 'btn btn-gray btn-xs';
+    });
+
     if (!staffList.length) {
       staffSel.innerHTML = '<option value="">Koi staff nahi</option>';
+      document.getElementById('sal-rate-banner').innerHTML = 'Pehle Staff Attendance tab me staff add karo.';
       document.getElementById('sal-result-box').innerHTML =
-        '<div class="sal-stat"><span>Info</span><strong>Pehle upar staff add karo</strong></div>';
+        '<div class="sal-stat"><span>Info</span><strong>Koi staff nahi</strong></div>';
       document.getElementById('sal-history-body').innerHTML = '';
+      document.getElementById('sal-all-staff-body').innerHTML = '';
       return;
     }
 
@@ -433,6 +459,13 @@
     const row = calc.rows.find((r) => r.staff.id === selectedStaff.id);
     if (!row) return;
 
+    document.getElementById('sal-rate-banner').innerHTML = `
+      <span><strong>Staff:</strong> ${esc(selectedStaff.name)}</span>
+      <span><strong>Period:</strong> ${fromDate} se ${state.salTillDate} (${daysCount} din)</span>
+      <span><strong>Daily Rate:</strong> ${rs(row.perDayRate)} / din</span>
+      <span><strong>Hourly Rate:</strong> ${rs(row.perHourRate)} / hour (9h shift)</span>
+    `;
+
     document.getElementById('sal-result-box').innerHTML = `
       <div class="sal-stat">
         <span>${daysCount} Din ka Expected</span>
@@ -456,9 +489,8 @@
       </div>
     `;
 
-    // Show clean history for those days for the selected staff
     document.getElementById('sal-history-title').textContent =
-      `${selectedStaff.name} ki Attendance (${fromDate} se ${state.salTillDate})`;
+      `📅 ${selectedStaff.name} ki Din-by-Din Attendance (${fromDate} se ${state.salTillDate})`;
     const daysList = K.getDateWindow(state.salTillDate, daysCount).slice().reverse();
     const att = state.db.attendance || {};
 
@@ -468,6 +500,7 @@
         let inStr = '—';
         let outStr = '—';
         let hrsStr = '0 hrs';
+        let barHtml = renderShiftProgressHtml(0);
         let badge = '<span class="muted small">Mark nahi</span>';
 
         if (raw && raw.status === 'A') {
@@ -478,12 +511,14 @@
           if (typeof raw.workedHours === 'number') {
             const kam = Math.max(0, Math.round((9 - raw.workedHours) * 100) / 100);
             hrsStr = `${raw.workedHours} hrs`;
+            barHtml = renderShiftProgressHtml(raw.workedHours);
             badge =
               kam > 0
                 ? `<span class="badge b-udhar">-${kam}h kam</span>`
                 : '<span class="badge b-cash-in">9h Poora</span>';
           } else {
             hrsStr = '—';
+            barHtml = '';
             badge = '<span class="badge b-paytm">Exit baki</span>';
           }
         }
@@ -493,9 +528,26 @@
           <td>${esc(inStr)}</td>
           <td>${esc(outStr)}</td>
           <td><strong>${esc(hrsStr)}</strong></td>
+          <td>${barHtml}</td>
           <td>${badge}</td>
         </tr>`;
       })
+      .join('');
+
+    document.getElementById('sal-all-period-label').textContent = `${fromDate} se ${state.salTillDate} (${daysCount} din)`;
+    document.getElementById('sal-all-staff-body').innerHTML = calc.rows
+      .map(
+        (r) => `
+      <tr>
+        <td><strong>${esc(r.staff.name)}</strong></td>
+        <td class="num">${r.monthlySalary ? rs(r.monthlySalary) : '<span class="muted">Set nahi</span>'}</td>
+        <td><span class="badge b-cash-in">${r.presentDays} P</span> <span class="badge b-cash-out">${r.absentDays} A</span></td>
+        <td class="num"><strong>${r.countedHours}h</strong> / ${r.expectedPeriodHours}h</td>
+        <td class="num">${rs(r.fullPeriodSalary)}</td>
+        <td class="num text-out">-${rs(r.deductionAmount)}</td>
+        <td class="num text-cash"><strong>${rs(r.payableSalary)}</strong></td>
+      </tr>`
+      )
       .join('');
   }
 
@@ -506,6 +558,10 @@
       state.attDate = today;
     }
 
+    const activeDayLabel = dayLabel(state.attDate, today);
+    document.getElementById('att-kpi-date-label').textContent = activeDayLabel;
+    document.getElementById('att-selected-chip').textContent = `${activeDayLabel} • ${state.attDate}`;
+
     const dateSel = document.getElementById('att-date-select');
     dateSel.innerHTML = monthDays
       .slice()
@@ -514,8 +570,26 @@
       .join('');
 
     const summary = K.getMonthlyAttendanceSummary(state.db, today);
-    const tbody = document.getElementById('att-daily-body');
 
+    // Daily KPIs
+    let presentCount = 0;
+    let shortCount = 0;
+    let absentCount = 0;
+    for (const r of summary.rows) {
+      const rec = r.byDay[state.attDate];
+      if (!rec) continue;
+      if (rec.status === 'A') absentCount += 1;
+      else if (rec.status === 'P') {
+        presentCount += 1;
+        if (typeof rec.workedHours === 'number' && rec.workedHours < 9) shortCount += 1;
+      }
+    }
+    document.getElementById('att-kpi-total').textContent = String(summary.rows.length);
+    document.getElementById('att-kpi-present').textContent = String(presentCount);
+    document.getElementById('att-kpi-short').textContent = String(shortCount);
+    document.getElementById('att-kpi-absent').textContent = String(absentCount);
+
+    const tbody = document.getElementById('att-daily-body');
     if (!summary.rows.length) {
       tbody.innerHTML =
         '<tr><td colspan="5" class="empty-cell">Koi staff nahi hai. Upar "+ Staff Add Karo" se naam daalo.</td></tr>';
@@ -535,9 +609,10 @@
             if (typeof rec.workedHours === 'number') {
               const kam = Math.max(0, Math.round((9 - rec.workedHours) * 100) / 100);
               hrsHtml =
-                kam > 0
+                (kam > 0
                   ? `<span class="badge b-udhar">${rec.workedHours} hrs (-${kam}h kam)</span>`
-                  : `<span class="badge b-cash-in">${rec.workedHours} hrs (Poora)</span>`;
+                  : `<span class="badge b-cash-in">${rec.workedHours} hrs (Poora)</span>`) +
+                renderShiftProgressHtml(rec.workedHours);
             } else {
               hrsHtml = '<span class="badge b-paytm">Exit Time baki</span>';
             }
@@ -545,9 +620,17 @@
 
           return `
           <tr>
-            <td><strong>${esc(r.staff.name)}</strong></td>
-            <td><input type="time" value="${esc(inVal)}" data-att-in="${esc(r.staff.id)}" style="height:32px;" /></td>
-            <td><input type="time" value="${esc(outVal)}" data-att-out="${esc(r.staff.id)}" style="height:32px;" /></td>
+            <td>
+              <div class="staff-name-cell">
+                <div class="staff-avatar">${esc(getStaffInitials(r.staff.name))}</div>
+                <div>
+                  <strong>${esc(r.staff.name)}</strong>
+                  <div class="muted small">${r.present}P &bull; ${r.absent}A &bull; ${r.totalHours}h (30d)</div>
+                </div>
+              </div>
+            </td>
+            <td><input type="time" value="${esc(inVal)}" data-att-in="${esc(r.staff.id)}" style="height:34px;" /></td>
+            <td><input type="time" value="${esc(outVal)}" data-att-out="${esc(r.staff.id)}" style="height:34px;" /></td>
             <td>${hrsHtml}</td>
             <td class="no-print">
               <div class="inline-stock-add">
@@ -559,6 +642,79 @@
           </tr>`;
         })
         .join('');
+    }
+
+    // Visual 1-Month Register Grid
+    const regTable = document.getElementById('att-register-table');
+    if (!summary.rows.length) {
+      regTable.innerHTML =
+        '<tbody><tr><td class="empty-cell">Staff add karne ke baad yahan 1 mahine ka visual attendance register dikhega.</td></tr></tbody>';
+    } else {
+      const displayDays = monthDays.slice().reverse();
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const dayHeaders = displayDays
+        .map((d) => {
+          const [y, m, dayNum] = d.split('-').map(Number);
+          const dt = new Date(y, m - 1, dayNum);
+          const wk = dt.toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2);
+          const selCls = d === state.attDate ? 'col-selected' : '';
+          return `<th class="${selCls}" title="${d}"><div class="att-date-hd"><strong>${dayNum} ${monthNames[m - 1]}</strong><span>${wk}</span></div></th>`;
+        })
+        .join('');
+
+      const regRows = summary.rows
+        .map((r) => {
+          const cells = displayDays
+            .map((d) => {
+              const rec = r.byDay[d];
+              let cls = '';
+              let txt = '·';
+              let tip = `${r.staff.name} (${d}): Mark nahi hua — click karke mark karo`;
+              if (rec) {
+                if (rec.status === 'A') {
+                  cls = 'tile-A';
+                  txt = 'A';
+                  tip = `${r.staff.name} (${d}): Absent`;
+                } else if (typeof rec.workedHours === 'number') {
+                  cls = rec.workedHours >= 9 ? 'tile-P' : 'tile-short';
+                  txt = `${rec.workedHours}h`;
+                  tip = `${r.staff.name} (${d}): ${rec.inDisplay} – ${rec.outDisplay} (${rec.workedHours} hrs)`;
+                } else {
+                  cls = 'tile-in';
+                  txt = 'In';
+                  tip = `${r.staff.name} (${d}): In ${rec.inDisplay} (Exit time baki)`;
+                }
+              }
+              if (d === state.attDate) cls += ' tile-sel';
+              return `<td><button type="button" class="att-tile ${cls}" data-pick-att-date="${d}" title="${esc(tip)}">${esc(txt)}</button></td>`;
+            })
+            .join('');
+
+          return `
+          <tr>
+            <td>
+              <div class="staff-name-cell">
+                <div class="staff-avatar">${esc(getStaffInitials(r.staff.name))}</div>
+                <div>
+                  <strong>${esc(r.staff.name)}</strong>
+                  <div class="muted small">${r.present}P &bull; ${r.absent}A &bull; ${r.totalHours}h</div>
+                </div>
+              </div>
+            </td>
+            ${cells}
+          </tr>`;
+        })
+        .join('');
+
+      regTable.innerHTML = `
+        <thead>
+          <tr>
+            <th>Staff (30-Day Summary)</th>
+            ${dayHeaders}
+          </tr>
+        </thead>
+        <tbody>${regRows}</tbody>
+      `;
     }
 
     renderSimpleSalaryBox();
@@ -597,6 +753,7 @@
         document.getElementById('section-khata').classList.toggle('hidden', state.activeTab !== 'khata');
         document.getElementById('section-parts').classList.toggle('hidden', state.activeTab !== 'parts');
         document.getElementById('section-attendance').classList.toggle('hidden', state.activeTab !== 'attendance');
+        document.getElementById('section-salary').classList.toggle('hidden', state.activeTab !== 'salary');
         renderAll();
       });
     });
@@ -1076,6 +1233,23 @@
         } catch (err) {
           toast(err.message);
         }
+        return;
+      }
+
+      // Salary days preset (7, 9, 15, 30)
+      const presetDays = e.target.dataset.salDaysPreset;
+      if (presetDays) {
+        state.salDays = Number(presetDays) || 9;
+        renderSimpleSalaryBox();
+        return;
+      }
+
+      // Clicking a date tile in 1-Month Register jumps Quick-Mark to that date
+      const pickAttDate = e.target.dataset.pickAttDate;
+      if (pickAttDate) {
+        state.attDate = pickAttDate;
+        renderAttendanceSection();
+        toast(`${pickAttDate} select hua — upar In/Out Time ya Absent mark karo.`);
         return;
       }
 
