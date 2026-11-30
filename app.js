@@ -9,8 +9,12 @@
     passwordSha256: '3cc4be4133fb2a969b4464074aec4d1b87071792b366564ee6c943bdec1ba6d2'
   };
 
+  // Optional: paste your Firebase Realtime Database URL here to pre-connect every device automatically
+  const DEFAULT_CLOUD_SYNC_URL = '';
+
   const DB_KEY = 'hrk_merchants_ev_simple_v3';
   const SESSION_KEY = 'hrk_merchants_ev_session';
+  const SYNC_URL_KEY = 'hrk_merchants_cloud_sync_url';
 
   const state = {
     db: null,
@@ -24,7 +28,9 @@
     editingRowId: null,
     editingPartId: null,
     editingStaffId: null,
-    partAddRowId: null
+    partAddRowId: null,
+    syncInFlight: false,
+    lastSyncStatus: 'idle'
   };
 
   function esc(str) {
@@ -56,6 +62,91 @@
     return `${d}/${m}`;
   }
 
+  function normalizeSyncBaseUrl(rawUrl) {
+    let url = String(rawUrl || '').trim();
+    if (!url) return '';
+    url = url.replace(/\/+$/, '');
+    url = url.replace(/\/hrk_db\.json$/i, '');
+    return url;
+  }
+
+  function getSyncBaseUrl() {
+    return normalizeSyncBaseUrl(localStorage.getItem(SYNC_URL_KEY) || DEFAULT_CLOUD_SYNC_URL);
+  }
+
+  function updateSyncBadge(status, detail) {
+    state.lastSyncStatus = status;
+    const btn = document.getElementById('sync-status-btn');
+    const modalInfo = document.getElementById('sync-modal-status');
+    const url = getSyncBaseUrl();
+    if (!url) {
+      btn.className = 'btn btn-sync-off btn-sm';
+      btn.textContent = '⚪ Local Only (Sync)';
+      if (modalInfo) modalInfo.textContent = 'Abhi sirf is device me save ho raha hai. Cloud sync lagane ke liye upar Firebase URL daalo.';
+      return;
+    }
+    if (status === 'syncing') {
+      btn.className = 'btn btn-sync-off btn-sm';
+      btn.textContent = '🔄 Syncing...';
+    } else if (status === 'error') {
+      btn.className = 'btn btn-sync-err btn-sm';
+      btn.textContent = '🔴 Sync Error';
+      if (modalInfo) modalInfo.textContent = detail || 'Cloud se connect nahi ho paya (internet ya Firebase rules check karo).';
+    } else {
+      btn.className = 'btn btn-sync-on btn-sm';
+      btn.textContent = '🟢 Live Sync On';
+      if (modalInfo) {
+        modalInfo.textContent = detail || `Synced (${new Date().toLocaleTimeString('en-IN')})`;
+      }
+    }
+  }
+
+  async function syncWithCloud(options = {}) {
+    const baseUrl = getSyncBaseUrl();
+    if (!baseUrl) {
+      updateSyncBadge('idle');
+      return;
+    }
+    if (state.syncInFlight) return;
+    state.syncInFlight = true;
+    const endpoint = `${baseUrl}/hrk_db.json`;
+
+    try {
+      if (!options.silent) updateSyncBadge('syncing');
+      const res = await fetch(endpoint, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`Cloud error (${res.status})`);
+      const remoteDb = await res.json();
+
+      const today = K.getLocalDateString();
+      const beforeJson = JSON.stringify(state.db);
+      const merged = K.mergeDatabases(state.db, remoteDb, today);
+      state.db = merged;
+      localStorage.setItem(DB_KEY, JSON.stringify(merged));
+
+      const mergedJson = JSON.stringify(merged);
+      const remoteJson = remoteDb ? JSON.stringify(remoteDb) : '';
+
+      if (options.push || mergedJson !== remoteJson) {
+        const putRes = await fetch(endpoint, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: mergedJson
+        });
+        if (!putRes.ok) throw new Error(`Cloud save error (${putRes.status})`);
+      }
+
+      updateSyncBadge('synced', `Last synced: ${new Date().toLocaleTimeString('en-IN')}`);
+      const isUserInlineEditing = Boolean(state.editingRowId || state.editingPartId || state.editingStaffId);
+      if (mergedJson !== beforeJson && !isUserInlineEditing) {
+        renderAll();
+      }
+    } catch (err) {
+      updateSyncBadge('error', err.message);
+    } finally {
+      state.syncInFlight = false;
+    }
+  }
+
   function loadDb() {
     const today = K.getLocalDateString();
     let db = null;
@@ -76,12 +167,15 @@
     }
     K.pruneOlderThan7Days(db, today);
     K.pruneAttendanceOlderThan1Month(db, today);
-    saveDb(db);
+    saveDb(db, { skipCloud: true });
     state.db = db;
   }
 
-  function saveDb(db = state.db) {
+  function saveDb(db = state.db, opts = {}) {
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    if (!opts.skipCloud && getSyncBaseUrl()) {
+      syncWithCloud({ push: true, silent: true });
+    }
   }
 
   let toastTimer = null;
@@ -117,6 +211,8 @@
     document.getElementById('app-shell').classList.remove('hidden');
     loadDb();
     renderAll();
+    updateSyncBadge('idle');
+    syncWithCloud({ silent: false });
   }
 
   function isSplitFlowText(val) {
@@ -1348,6 +1444,75 @@
         toast(`"${member.name}" attendance list se hata diya gaya.`);
       }
     });
+
+    // Cloud Sync Modal Controls
+    document.getElementById('sync-status-btn').addEventListener('click', () => {
+      document.getElementById('sync-url-input').value = getSyncBaseUrl();
+      updateSyncBadge(state.lastSyncStatus);
+      document.getElementById('sync-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('close-sync-modal').addEventListener('click', () => {
+      document.getElementById('sync-modal').classList.add('hidden');
+    });
+
+    document.getElementById('save-sync-url-btn').addEventListener('click', async () => {
+      const clean = normalizeSyncBaseUrl(document.getElementById('sync-url-input').value);
+      if (!clean || !/^https?:\/\//i.test(clean)) {
+        toast('Sahi Firebase URL daalo (https://...firebaseio.com)');
+        return;
+      }
+      localStorage.setItem(SYNC_URL_KEY, clean);
+      await syncWithCloud({ push: true, silent: false });
+      toast('Cloud Sync connect ho gaya!');
+    });
+
+    document.getElementById('copy-sync-link-btn').addEventListener('click', async () => {
+      const clean = normalizeSyncBaseUrl(document.getElementById('sync-url-input').value || getSyncBaseUrl());
+      if (!clean) {
+        toast('Pehle Firebase URL save karo.');
+        return;
+      }
+      const shareUrl = `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(clean)}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        toast('Device B ka Sync Link copy ho gaya!');
+      } catch {
+        window.prompt('Yeh link copy karke Device B me kholo:', shareUrl);
+      }
+    });
+
+    document.getElementById('disconnect-sync-btn').addEventListener('click', () => {
+      localStorage.removeItem(SYNC_URL_KEY);
+      document.getElementById('sync-url-input').value = '';
+      updateSyncBadge('idle');
+      toast('Cloud Sync disconnect ho gaya (Local mode active).');
+    });
+
+    document.getElementById('export-json-btn').addEventListener('click', () => {
+      const today = K.getLocalDateString();
+      downloadFile(`HRK-Backup-${today}.json`, JSON.stringify(state.db, null, 2), 'application/json');
+      toast('Backup JSON download ho gaya!');
+    });
+
+    document.getElementById('import-json-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          state.db = K.mergeDatabases(state.db, parsed, K.getLocalDateString());
+          saveDb();
+          renderAll();
+          toast('Backup merge & import ho gaya!');
+        } catch (err) {
+          toast(err.message || 'Invalid backup file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
   }
 
   function startLiveClock() {
@@ -1365,9 +1530,47 @@
     setInterval(updateClock, 1000);
   }
 
+  function startCloudAutoSync() {
+    setInterval(() => {
+      if (!document.hidden && sessionStorage.getItem(SESSION_KEY) === AUTH_CONFIG.loginId && getSyncBaseUrl()) {
+        syncWithCloud({ silent: true });
+      }
+    }, 5000);
+
+    window.addEventListener('focus', () => {
+      if (sessionStorage.getItem(SESSION_KEY) === AUTH_CONFIG.loginId && getSyncBaseUrl()) {
+        syncWithCloud({ silent: true });
+      }
+    });
+
+    window.addEventListener('online', () => {
+      if (sessionStorage.getItem(SESSION_KEY) === AUTH_CONFIG.loginId && getSyncBaseUrl()) {
+        syncWithCloud({ push: true, silent: true });
+      }
+    });
+  }
+
+  function captureSyncParamFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const syncParam = params.get('sync');
+      if (syncParam) {
+        const clean = normalizeSyncBaseUrl(syncParam);
+        if (/^https?:\/\//i.test(clean)) {
+          localStorage.setItem(SYNC_URL_KEY, clean);
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    } catch {
+      // ignore URL parsing errors on file://
+    }
+  }
+
   function init() {
+    captureSyncParamFromUrl();
     bindEvents();
     startLiveClock();
+    startCloudAutoSync();
     syncPaymentInputsUI();
     syncNoPartBtn();
     if (sessionStorage.getItem(SESSION_KEY) === AUTH_CONFIG.loginId) {

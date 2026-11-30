@@ -72,23 +72,34 @@
       .replace(/'/g, '&#39;');
   }
 
+  function ensureDeletedMap(db) {
+    db.deletedIds = db.deletedIds && typeof db.deletedIds === 'object' ? db.deletedIds : {};
+    db.deletedIds.rows = db.deletedIds.rows && typeof db.deletedIds.rows === 'object' ? db.deletedIds.rows : {};
+    db.deletedIds.parts = db.deletedIds.parts && typeof db.deletedIds.parts === 'object' ? db.deletedIds.parts : {};
+    db.deletedIds.staff = db.deletedIds.staff && typeof db.deletedIds.staff === 'object' ? db.deletedIds.staff : {};
+    return db.deletedIds;
+  }
+
   function createDefaultDb() {
+    const baseTs = 0; // base starter items yield to any user edits on any device
     return {
-      version: 4,
+      version: 5,
       nextRowNo: 1,
+      updatedAt: baseTs,
+      deletedIds: { rows: {}, parts: {}, staff: {} },
       parts: [
-        { id: 'part-wheels', name: 'Wheels', stock: 70, used: 0, price: 1200 },
-        { id: 'part-seats', name: 'Seats', stock: 40, used: 0, price: 850 },
-        { id: 'part-brakes', name: 'Brakes', stock: 32, used: 0, price: 350 },
-        { id: 'part-clutch', name: 'Clutch', stock: 15, used: 0, price: 650 },
-        { id: 'part-bearing', name: 'Bearing', stock: 24, used: 0, price: 180 }
+        { id: 'part-wheels', name: 'Wheels', stock: 70, used: 0, price: 1200, updatedAt: baseTs },
+        { id: 'part-seats', name: 'Seats', stock: 40, used: 0, price: 850, updatedAt: baseTs },
+        { id: 'part-brakes', name: 'Brakes', stock: 32, used: 0, price: 350, updatedAt: baseTs },
+        { id: 'part-clutch', name: 'Clutch', stock: 15, used: 0, price: 650, updatedAt: baseTs },
+        { id: 'part-bearing', name: 'Bearing', stock: 24, used: 0, price: 180, updatedAt: baseTs }
       ],
       rows: [],
       staff: [
-        { id: 'staff-1', name: 'Raju', role: 'Mechanic' },
-        { id: 'staff-2', name: 'Suresh', role: 'Mechanic' }
+        { id: 'staff-1', name: 'Raju', role: 'Mechanic', monthlySalary: 0, updatedAt: baseTs },
+        { id: 'staff-2', name: 'Suresh', role: 'Mechanic', monthlySalary: 0, updatedAt: baseTs }
       ],
-      attendance: {} // { 'YYYY-MM-DD': { 'staff-1': 'P' | 'H' | 'A' } }
+      attendance: {} // { 'YYYY-MM-DD': { 'staff-1': { status, inTime, outTime, ... } } }
     };
   }
 
@@ -129,9 +140,11 @@
       name,
       stock,
       used: 0,
-      price
+      price,
+      updatedAt: Date.now()
     };
     db.parts.push(part);
+    db.updatedAt = Date.now();
     return part;
   }
 
@@ -143,6 +156,8 @@
     if (newPrice !== undefined && newPrice !== '' && newPrice !== null) {
       part.price = roundMoney(newPrice);
     }
+    part.updatedAt = Date.now();
+    db.updatedAt = part.updatedAt;
     return part;
   }
 
@@ -155,6 +170,8 @@
     }
     part.stock -= qty;
     part.used += qty;
+    part.updatedAt = Date.now();
+    db.updatedAt = part.updatedAt;
     return part;
   }
 
@@ -180,6 +197,8 @@
     if (payload.price !== undefined) {
       part.price = roundMoney(payload.price);
     }
+    part.updatedAt = Date.now();
+    db.updatedAt = part.updatedAt;
     return part;
   }
 
@@ -187,6 +206,9 @@
     const idx = db.parts.findIndex((p) => p.id === partId);
     if (idx === -1) throw new Error('Part nahi mila.');
     const [removed] = db.parts.splice(idx, 1);
+    const del = ensureDeletedMap(db);
+    del.parts[partId] = Date.now();
+    db.updatedAt = del.parts[partId];
     return removed;
   }
 
@@ -320,8 +342,10 @@
       });
     }
 
+    const nowTs = Date.now();
+    const uidSuffix = Math.random().toString(36).slice(2, 5).toUpperCase();
     const row = {
-      id: `K-${db.nextRowNo || 1}`,
+      id: `K-${nowTs.toString(36).slice(-4).toUpperCase()}${uidSuffix}`,
       date,
       time: String(payload.time || '').trim() || new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
       personName,
@@ -336,9 +360,12 @@
       otherIn: money.otherIn,
       partsUsed: [...normalizedParts, ...customParts],
       note: String(payload.note || '').trim(),
-      staffName: String(payload.staffName || '').trim()
+      staffName: String(payload.staffName || '').trim(),
+      createdAt: nowTs,
+      updatedAt: nowTs
     };
     db.nextRowNo = (db.nextRowNo || 1) + 1;
+    db.updatedAt = nowTs;
     db.rows.unshift(row);
     return row;
   }
@@ -370,6 +397,8 @@
     row.otherIn = money.otherIn;
     if (payload.note !== undefined) row.note = String(payload.note).trim();
     if (payload.time !== undefined && String(payload.time).trim()) row.time = String(payload.time).trim();
+    row.updatedAt = Date.now();
+    db.updatedAt = row.updatedAt;
     return row;
   }
 
@@ -393,6 +422,7 @@
       }
       part.stock -= qty;
       part.used += qty;
+      part.updatedAt = Date.now();
       const existing = row.partsUsed.find((p) => p.partId === part.id);
       if (existing) {
         existing.qty += qty;
@@ -405,6 +435,8 @@
           isCustom: false
         });
       }
+      row.updatedAt = Date.now();
+      db.updatedAt = row.updatedAt;
       return { row, part };
     }
 
@@ -423,6 +455,8 @@
         isCustom: true
       });
     }
+    row.updatedAt = Date.now();
+    db.updatedAt = row.updatedAt;
     return { row, part: { name: raw, stock: null } };
   }
 
@@ -430,14 +464,19 @@
     const idx = db.rows.findIndex((r) => r.id === rowId);
     if (idx === -1) throw new Error('Row nahi mili.');
     const [removed] = db.rows.splice(idx, 1);
+    const ts = Date.now();
+    const del = ensureDeletedMap(db);
+    del.rows[rowId] = ts;
 
     for (const item of removed.partsUsed || []) {
       const part = db.parts.find((p) => p.id === item.partId);
       if (part) {
         part.stock += item.qty;
         part.used = Math.max(0, part.used - item.qty);
+        part.updatedAt = ts;
       }
     }
+    db.updatedAt = ts;
     return removed;
   }
 
@@ -522,13 +561,16 @@
     if (!name) throw new Error('Staff ka naam likho.');
     const clash = db.staff.find((s) => s.name.toLowerCase() === name.toLowerCase());
     if (clash) throw new Error(`"${clash.name}" pehle se staff list me hai.`);
+    const ts = Date.now();
     const member = {
-      id: `staff-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 5)}`,
+      id: `staff-${ts.toString(36)}-${Math.random().toString(16).slice(2, 5)}`,
       name,
       role: String(roleInput || 'Mechanic').trim() || 'Mechanic',
-      monthlySalary: roundMoney(monthlySalaryInput ?? 0)
+      monthlySalary: roundMoney(monthlySalaryInput ?? 0),
+      updatedAt: ts
     };
     db.staff.push(member);
+    db.updatedAt = ts;
     return member;
   }
 
@@ -542,16 +584,22 @@
     );
     if (clash) throw new Error(`"${clash.name}" pehle se list me hai.`);
     member.name = nextName;
+    member.updatedAt = Date.now();
+    db.updatedAt = member.updatedAt;
     return member;
   }
 
   function removeStaff(db, staffId) {
     db.staff = (db.staff || []).filter((s) => s.id !== staffId);
+    const ts = Date.now();
+    const del = ensureDeletedMap(db);
+    del.staff[staffId] = ts;
     if (db.attendance) {
       for (const d of Object.keys(db.attendance)) {
         delete db.attendance[d][staffId];
       }
     }
+    db.updatedAt = ts;
   }
 
   function parseTimeToMinutes(timeStr) {
@@ -641,8 +689,10 @@
     db.attendance = db.attendance || {};
     db.attendance[dateStr] = db.attendance[dateStr] || {};
 
+    const ts = Date.now();
     if (!status) {
-      delete db.attendance[dateStr][staffId];
+      db.attendance[dateStr][staffId] = { deleted: true, updatedAt: ts };
+      db.updatedAt = ts;
       return null;
     }
 
@@ -657,11 +707,13 @@
         outTime: calc.outTime,
         inDisplay: calc.inDisplay,
         outDisplay: calc.outDisplay,
-        workedHours: calc.workedHours
+        workedHours: calc.workedHours,
+        updatedAt: ts
       };
     } else {
-      db.attendance[dateStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0 };
+      db.attendance[dateStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0, updatedAt: ts };
     }
+    db.updatedAt = ts;
     return db.attendance[dateStr][staffId];
   }
 
@@ -672,6 +724,7 @@
     const nowMins = now.getHours() * 60 + now.getMinutes();
     const nowTime24 = formatMinutes24h(nowMins);
     const nowTime12 = formatMinutes12h(nowMins);
+    const ts = now.getTime();
 
     db.attendance = db.attendance || {};
     db.attendance[todayStr] = db.attendance[todayStr] || {};
@@ -687,8 +740,10 @@
         outTime: '',
         inDisplay: nowTime12,
         outDisplay: '',
-        workedHours: null
+        workedHours: null,
+        updatedAt: ts
       };
+      db.updatedAt = ts;
       return db.attendance[todayStr][staffId];
     }
 
@@ -710,13 +765,16 @@
         outTime: nowTime24,
         inDisplay: existing.inDisplay,
         outDisplay: nowTime12,
-        workedHours
+        workedHours,
+        updatedAt: ts
       };
+      db.updatedAt = ts;
       return db.attendance[todayStr][staffId];
     }
 
     if (action === 'absent') {
-      db.attendance[todayStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0 };
+      db.attendance[todayStr][staffId] = { status: 'A', inTime: '', outTime: '', workedHours: 0, updatedAt: ts };
+      db.updatedAt = ts;
       return db.attendance[todayStr][staffId];
     }
 
@@ -724,7 +782,7 @@
   }
 
   function normalizeAttRecord(raw) {
-    if (!raw) return null;
+    if (!raw || raw.deleted) return null;
     if (typeof raw === 'string') {
       if (raw === 'P' || raw === 'H') {
         return { status: 'P', inTime: '', outTime: '', inDisplay: 'Present', outDisplay: '', workedHours: null };
@@ -1071,6 +1129,85 @@
     return '\uFEFF' + lines.join('\r\n');
   }
 
+  // Merge two device databases safely by item id + updatedAt + deletedIds tombstones
+  function mergeDeletedMaps(a, b) {
+    const out = { rows: {}, parts: {}, staff: {} };
+    for (const key of ['rows', 'parts', 'staff']) {
+      const mA = (a && a[key]) || {};
+      const mB = (b && b[key]) || {};
+      for (const id of new Set([...Object.keys(mA), ...Object.keys(mB)])) {
+        out[key][id] = Math.max(Number(mA[id]) || 0, Number(mB[id]) || 0);
+      }
+    }
+    return out;
+  }
+
+  function mergeEntityList(listA, listB, deletedMap) {
+    const map = new Map();
+    for (const item of [...(listA || []), ...(listB || [])]) {
+      if (!item || !item.id) continue;
+      const prev = map.get(item.id);
+      const itemTs = Number(item.updatedAt) || Number(item.createdAt) || 0;
+      const prevTs = prev ? Number(prev.updatedAt) || Number(prev.createdAt) || 0 : -1;
+      if (!prev || itemTs >= prevTs) {
+        map.set(item.id, item);
+      }
+    }
+    const result = [];
+    for (const item of map.values()) {
+      const delTs = Number(deletedMap[item.id]) || 0;
+      const itemTs = Number(item.updatedAt) || Number(item.createdAt) || 0;
+      if (delTs > 0 && delTs >= itemTs) continue;
+      result.push(item);
+    }
+    return result;
+  }
+
+  function mergeDatabases(localDb, remoteDb, todayStr) {
+    if (!remoteDb || typeof remoteDb !== 'object') return localDb;
+    if (!localDb || typeof localDb !== 'object') return remoteDb;
+
+    const deletedIds = mergeDeletedMaps(localDb.deletedIds, remoteDb.deletedIds);
+    const parts = mergeEntityList(localDb.parts, remoteDb.parts, deletedIds.parts);
+    const staff = mergeEntityList(localDb.staff, remoteDb.staff, deletedIds.staff);
+    const rows = mergeEntityList(localDb.rows, remoteDb.rows, deletedIds.rows).sort(
+      (a, b) => (Number(b.createdAt || b.updatedAt || 0) - Number(a.createdAt || a.updatedAt || 0))
+    );
+
+    const attendance = {};
+    const attA = localDb.attendance || {};
+    const attB = remoteDb.attendance || {};
+    for (const d of new Set([...Object.keys(attA), ...Object.keys(attB)])) {
+      const dayA = attA[d] || {};
+      const dayB = attB[d] || {};
+      attendance[d] = {};
+      for (const staffId of new Set([...Object.keys(dayA), ...Object.keys(dayB)])) {
+        const recA = dayA[staffId];
+        const recB = dayB[staffId];
+        const tsA = recA && typeof recA === 'object' ? Number(recA.updatedAt) || 0 : 0;
+        const tsB = recB && typeof recB === 'object' ? Number(recB.updatedAt) || 0 : 0;
+        const chosen = !recA ? recB : !recB ? recA : tsB >= tsA ? recB : recA;
+        if (chosen) attendance[d][staffId] = chosen;
+      }
+    }
+
+    const merged = {
+      version: Math.max(Number(localDb.version) || 5, Number(remoteDb.version) || 5),
+      nextRowNo: Math.max(Number(localDb.nextRowNo) || 1, Number(remoteDb.nextRowNo) || 1),
+      updatedAt: Math.max(Number(localDb.updatedAt) || 0, Number(remoteDb.updatedAt) || 0),
+      deletedIds,
+      parts,
+      rows,
+      staff,
+      attendance
+    };
+
+    const today = todayStr || getLocalDateString();
+    pruneOlderThan7Days(merged, today);
+    pruneAttendanceOlderThan1Month(merged, today);
+    return merged;
+  }
+
   function sha256Hex(ascii) {
     function rightRotate(value, amount) {
       return (value >>> amount) | (value << (32 - amount));
@@ -1174,6 +1311,7 @@
     buildAttendanceCsv,
     buildDayKhataHtml,
     buildDayKhataCsv,
+    mergeDatabases,
     sha256Hex
   };
 });

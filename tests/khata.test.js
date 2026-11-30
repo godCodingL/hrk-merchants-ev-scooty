@@ -308,3 +308,34 @@ test('Anti-cheat live punchAttendanceNow, renameStaff & removeStaff', () => {
   assert.equal(db.staff.find((s) => s.id === rajuId), undefined);
   assert.equal(db.attendance['2026-11-29'][rajuId], undefined);
 });
+
+test('Multi-device mergeDatabases merges Khata rows, stock updates, deletions, and attendance without conflicts', () => {
+  const today = '2026-11-30';
+  const devA = K.createDefaultDb();
+  const devB = K.createDefaultDb();
+
+  // Device A adds a Khata row, updates Wheels stock, and deletes Clutch
+  const rowA = K.addKhataRow(
+    devA,
+    { date: today, personName: 'A', purpose: 'Seat Repair', flowType: 'cash_in', amount: 500 },
+    today
+  );
+  K.updatePart(devA, 'part-wheels', { stock: 60 });
+  K.deletePart(devA, 'part-clutch');
+
+  // Device B adds a different Khata row and marks Suresh Present
+  const rowB = K.addKhataRow(
+    devB,
+    { date: today, personName: 'B', purpose: 'Breakfast', flowType: 'cash_out', amount: 100 },
+    today
+  );
+  K.markAttendance(devB, today, 'staff-2', { status: 'P', inTime: '10:00', outTime: '19:00' }, today);
+
+  const merged = K.mergeDatabases(devA, devB, today);
+  assert.equal(merged.rows.length, 2);
+  assert.ok(merged.rows.some((r) => r.id === rowA.id));
+  assert.ok(merged.rows.some((r) => r.id === rowB.id));
+  assert.equal(merged.parts.find((p) => p.id === 'part-wheels').stock, 60);
+  assert.equal(merged.parts.find((p) => p.id === 'part-clutch'), undefined);
+  assert.equal(merged.attendance[today]['staff-2'].workedHours, 9);
+});

@@ -56,6 +56,7 @@
       </div>
 
       <div class="top-actions">
+        <button id="sync-status-btn" class="btn btn-sync-off btn-sm" title="Multi-device Cloud Sync">⚪ Local Only (Sync)</button>
         <button id="dl-html-btn" class="btn btn-green btn-sm">⬇ Download Khata</button>
         <button id="dl-csv-btn" class="btn btn-gray btn-sm">⬇ Excel (CSV)</button>
         <button id="print-btn" class="btn btn-gray btn-sm">🖨 Print</button>
@@ -430,6 +431,48 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- MULTI-DEVICE CLOUD SYNC MODAL -->
+  <div id="sync-modal" class="sync-backdrop hidden no-print">
+    <div class="sync-card">
+      <div class="sheet-title-row">
+        <h3>☁️ Device A ↔ Device B Live Sync</h3>
+        <button type="button" id="close-sync-modal" class="btn btn-gray btn-xs">&times; Close</button>
+      </div>
+
+      <p class="muted small" style="margin-top:0;">
+        Har device par live data dekhne ke liye apna free <strong>Firebase Realtime Database URL</strong> lagao:
+      </p>
+      <ol class="sync-steps">
+        <li><strong>console.firebase.google.com</strong> kholo &rarr; New Project banao (free).</li>
+        <li><strong>Build &rarr; Realtime Database &rarr; Create Database &rarr; Start in test mode</strong> chuno.</li>
+        <li>Upar dikhne wala URL (jaise <code>https://myshop-default-rtdb.firebaseio.com</code>) copy karke neeche paste karo:</li>
+      </ol>
+
+      <div class="field" style="margin-top:10px;">
+        <label for="sync-url-input">Firebase Realtime Database URL</label>
+        <input id="sync-url-input" type="text" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+      </div>
+
+      <div class="inline-stock-add" style="margin-top:10px;">
+        <button type="button" id="save-sync-url-btn" class="btn btn-blue btn-sm">💾 Save &amp; Sync Now</button>
+        <button type="button" id="copy-sync-link-btn" class="btn btn-green btn-sm">🔗 Copy Device B Link</button>
+        <button type="button" id="disconnect-sync-btn" class="btn btn-danger-sm btn-sm">Disconnect</button>
+      </div>
+
+      <div id="sync-modal-status" class="muted small" style="margin-top:10px;"></div>
+
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0;" />
+      <div class="inline-stock-add">
+        <span class="small muted">Offline Backup:</span>
+        <button type="button" id="export-json-btn" class="btn btn-gray btn-xs">⬇ Export JSON</button>
+        <label class="btn btn-gray btn-xs" style="cursor:pointer;">
+          ⬆ Import JSON
+          <input type="file" id="import-json-input" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </div>
   </div>
 
   <script src="khata-core.js"></script>
